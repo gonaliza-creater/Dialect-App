@@ -43,7 +43,7 @@
     if(!row||!/^s\d+$/.test(row.id)||!pack||pack.format!==1||typeof pack.voice!=='string'||!pack.voice.trim()||pack.rightsConfirmed!==true||pack.synthetic!==true||!Object.prototype.hasOwnProperty.call(pack.entries||{},row.id))return null;
     const entry=pack.entries[row.id];
     if(!entry||entry.text!==row.text||entry.path!=='audio/'+row.id+'.wav'||!(/^[a-f0-9]{64}$/).test(entry.sha256||''))return null;
-    return {path:entry.path,voice:pack.voice,synthetic:true};
+    return {path:entry.path,voice:pack.voice,synthetic:true,sha256:entry.sha256,verifiedStandard:pack.reviewFormat===1&&entry.assessmentApprovedSha256===entry.sha256};
   }
   function waitForVoice(synth,timeout=1000){
     const read=()=>select(synth?.getVoices?.()||[]);
