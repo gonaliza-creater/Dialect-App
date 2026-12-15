@@ -1,8 +1,8 @@
 'use strict';
 // Browser speech synthesis does not expose gender. Only use a documented
 // Microsoft voice identifier or an explicit, unambiguous gender label.
-// The generic Korean fallback is never represented as the selected gender
-// or as a scored reference. No external TTS API or credentials are used.
+// Never fall back to an unclassified or opposite-gender voice.
+// No external TTS API or credentials are used.
 (function(root){
   const female=['heami','sunhi','jimin','seohyeon','soonbok','yujin'];
   const male=['injoon','bongjin','gookmin','hyunsu'];
@@ -27,8 +27,7 @@
     const sort=(a,b)=>Number(natural(b))-Number(natural(a))||Number(!!b.localService)-Number(!!a.localService)||Number(!!b.default)-Number(!!a.default);
     const exact=list.filter(v=>gender(v)===profile).sort(sort)[0];
     if(exact)return {voice:exact,kind:'matched'};
-    const unknown=list.filter(v=>gender(v)===null).sort(sort)[0];
-    return unknown?{voice:unknown,kind:'unclassified'}:{voice:null,kind:'unavailable'};
+    return {voice:null,kind:'unavailable'};
   }
   function speechOptions(text,multiplier=1){
     // Let the Korean engine interpret punctuation in one continuous utterance.
