@@ -59,9 +59,15 @@ function begin(prepared,track,timeoutMs=4000){
  function settle(reason=''){if(settled)return;settled=true;clearTimeout(timer);resolve({transcript:reason?'':[...segments].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(' ').trim(),reason});}
  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const item=e.results[i];if(item.isFinal&&item[0]?.transcript)segments.set(i,item[0].transcript);}};
  r.onerror=e=>settle('기기 내 음성 인식 실패: '+(e.error||'unknown'));
- r.onend=()=>settle();
- try{if(!track||track.kind!=='audio'||track.readyState!=='live')throw Error('녹음 트랙 없음');r.start(track);}catch(e){settle('음성 인식 시작 실패: '+e.message);}
+ r.onend=()=>settle(segments.size?'':'기기 내 음성 인식 결과 없음');
+ try{if(!track||track.kind!=='audio'||track.readyState!=='live')throw Error('녹음 트랙 없음');try{r.start(track);}catch(e){
+  // Some local engines support microphone input but not the audio-track overload.
+  // Never retry permissions, invalid state or network errors; never enable cloud ASR.
+  if(!(e instanceof TypeError||e.name==='TypeError'||e.name==='NotSupportedError')||r.processLocally!==true)throw e;
+  r.start();
+ }}catch(e){settle('음성 인식 시작 실패: '+e.message);}
  return {finish(){if(!settled){timer=setTimeout(()=>{settle('음성 인식 응답 시간 초과');try{r.abort();}catch{}},timeoutMs);try{r.stop();}catch(e){settle('음성 인식 종료 실패: '+e.message);}}return result;},cancel(){settle('음성 인식 취소');try{r.abort();}catch{}}};
 }
 const api={normalize,check,differences,describeDifferences,packStatus,installPack,searchSpeech,prepare,begin};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Utterance=api;
 })(globalThis);
+
