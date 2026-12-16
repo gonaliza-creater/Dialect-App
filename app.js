@@ -130,24 +130,22 @@ if(gate==='mismatch'){
  $('retryHint').textContent=Utterance.describeDifferences(rows[idx].text,recognized.transcript);
  report('다른 문장 또는 인식 오류 가능성이 있어 점수를 표시하거나 저장하지 않습니다. 비교 그래프는 연습용입니다.');return;
 }
-// No numeric scoring before reference review, integrity and utterance match.
- if(b.verifiedStandard!==true||r.verifiedStandard!==true||r.revision!==b.sha256){
-  $('result').textContent='기준 음원 검수 전 · 5단계 평가 보류\n비교 그래프로 억양과 리듬을 연습하세요.';
-  report('표준 발음 및 억양 검수가 완료되지 않아 점수를 계산하거나 저장하지 않습니다.');return;
+// A hash-checked WAV can give practice similarity without speech recognition.
+// Only reviewed references with confirmed utterance matches enter pitch history.
+ if(r.revision!==b.sha256){
+  $('result').textContent='5단계 평가 불가';report('기준 음원 파일 검증 실패');return;
  }
- if(gate!=='match'){
-  $('result').textContent='문장 일치 미확인 · 5단계 평가 보류\n비교 그래프는 연습용입니다.';
-  report('문장 일치가 확인되지 않아 점수를 계산하거나 저장하지 않습니다.');return;
- }
+ const recordEligible=b.verifiedStandard===true&&r.verifiedStandard===true&&gate==='match';
  const score=Pitch.compare(referencePitch,p);if(score===null){$('result').textContent='5단계 평가 불가';report('평가 가능한 음성 구간이 부족합니다.');return;}
  const comparison=Acoustic.compare(r.analysis.features,userFeatures),assessment=Acoustic.practiceScores(score,comparison);
  if(assessment===null){$('result').textContent='5단계 평가 불가 · 소리 패턴 또는 리듬 분석 부족';report('비교 가능한 음성 특징이 부족해서 점수는 보류합니다.');return;}
 const practice=assessment.total,l=Acoustic.level(practice),labels=['','다시 따라 해 봐요','억양을 교정해 봐요','조금만 더 연습해요','자연스러워요','매우 훌륭해요'];
-const summary='음성 유사도 (연습용)\n'+'★'.repeat(l)+'☆'.repeat(5-l)+'  '+l+'/5단계 · '+practice+'점 · '+labels[l]+'\n억양 '+assessment.intonation+'점 · 소리 패턴 '+assessment.sound+'점 · 리듬 '+assessment.rhythm+'점 · 속도 '+assessment.speed+'점\n발음 정확도: 별도 음소 모델 필요';
+const summary='음성 유사도 (연습용)\n'+'★'.repeat(l)+'☆'.repeat(5-l)+'  '+l+'/5단계 · '+practice+'점 · '+labels[l]+'\n억양 '+assessment.intonation+'점 · 소리 패턴 '+assessment.sound+'점 · 리듬 '+assessment.rhythm+'점 · 속도 '+assessment.speed+'점';
 $('result').textContent=summary;
 const weakest=[['억양',assessment.intonation,'파란 그래프와 주황 그래프의 올라가고 내려가는 부분을 비교해 보세요.'],['소리 패턴',assessment.sound,'기준 음원을 다시 듣고 각 음절을 또렷하게 따라 말해 보세요.'],['리듬',assessment.rhythm,'끊어 읽는 위치와 강세를 맞춰 보세요.'],['속도',assessment.speed,comparison.userDuration>comparison.referenceDuration?'조금 더 자연스럽게 이어 말해 보세요.':'조금 더 천천히 문장 전체를 말해 보세요.']].sort((a,b)=>a[1]-b[1])[0];
 $('retryHint').textContent=weakest[1]>=90?'잘 따라 했어요! 지금의 억양과 리듬을 유지해 보세요.':weakest[0]+' 연습: '+weakest[2];
-report('연습용 유사도입니다. 발음 정확도와 다르며 검수된 억양 참고 점수만 기록합니다.');
+report(recordEligible?'억양 연습 기록 저장 완료.':'');
+ if(!recordEligible)return;
  const hk=References.historyKey(k,r.revision);history[hk]=References.addScore(PitchHistory.valid(history[hk])?history[hk]:null,score);if(!put('dialect.pitchHistory.v014',history))report($('status').textContent+' · 저장 공간 오류: 점수는 현재 세션에만 유지됩니다.');if(score<70){saved[idx]=true;put('saved',saved);$('save').textContent='★ 저장 해제';}list();}catch(e){report(e.message);}finally{await textCheck;lock(false);}};rec.start();if(mode==='user')recognizer=Utterance.begin(prepared,stream.getAudioTracks()[0]);$('stop').disabled=false;report('녹음 중… 말을 마치면 녹음 종료를 누르세요.');timer=setTimeout(()=>requestStop?.(),30000);}catch(e){recognizer?.cancel();stream?.getTracks().forEach(t=>t.stop());recording=null;requestStop=null;report('마이크 사용 불가: '+e.message+' · 브라우저의 마이크 권한을 허용한 후 다시 눌러 주세요.');$('stop').disabled=true;lock(false);}}
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
