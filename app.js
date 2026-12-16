@@ -21,7 +21,7 @@ function selectedVoice(){return VoiceProfile.select(synth?.getVoices()||[]);}
 function bundled(){return VoiceProfile.embedded(rows[current]);}
 function allRecords(id){return [...historyView.forSentence(id,profile),...historyView.forSentence(id,'male').map(r=>({...r,current:false,legacyMale:true}))];}
 function refreshVoices(){if(!$('lesson').hidden)refreshRef();}
-function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textContent=b?(b.verifiedStandard?'내장 검수 음원 · 듣기와 억양 비교에 동일 파일 사용':'내장 AI 합성 음원 · 듣기 및 비교 그래프 (표준 발음 검수 전 · 점수 보류)'):developerMode&&r?'개발용 등록 음원 · 듣기 전용':selectedVoice().voice?'기기 한국어 TTS · 듣기 전용 (파일 추출 불가)':'내장 음원 미등록 · 기기 음성 확인 중 또는 미지원';$('clearRef').disabled=busy||!r;}
+function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textContent=b?(b.verifiedStandard?'내장 검수 음원 · 듣기와 억양 비교에 동일 파일 사용':'내장 AI 합성 음원 · WAV 연습 평가'):developerMode&&r?'개발용 등록 음원 · 듣기 전용':selectedVoice().voice?'기기 한국어 TTS · 듣기 전용 (파일 추출 불가)':'내장 음원 미등록 · 기기 음성 확인 중 또는 미지원';$('clearRef').disabled=busy||!r;}
 async function loadCurrent(){lock(true);const k=key();try{if(storageReady){refs.clear();const r=await refStore.get(k);if(r){refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};}else delete metadata[k];list();}}catch(e){delete metadata[k];refs.delete(k);list();report('기준 음원 불러오기 실패: '+e.message);}finally{lock(false);}}
 async function storeReference(k,blob,pitch,source){const r={blob,pitch,pitchVersion:Pitch.VERSION,source,revision:await References.revision(blob),updatedAt:new Date().toISOString()};if(storageReady)await refStore.save(k,r);refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};refreshRef();refreshCoverage();list();}
 function resetResult(){$('graph').hidden=true;$('graphLegend').hidden=true;$('rhythmGraph').hidden=true;$('rhythmLegend').hidden=true;$('transcript').textContent='';$('retryHint').textContent='';$('result').textContent='';$('graph').getContext('2d').clearRect(0,0,560,180);$('play').hidden=true;report('');}
@@ -126,7 +126,7 @@ draw(referencePitch,p);
  report('WAV 비교 완료 · 한국어 인식 결과 확인 중…');
 const {gate,recognized}=await textCheck;
 if(gate==='mismatch'){
- $('result').textContent='문장 불일치 · 5단계 평가 보류\n발음 정확도: 별도 음소 모델 필요';
+ $('result').textContent='문장 불일치 · 5단계 평가 보류';
  $('retryHint').textContent=Utterance.describeDifferences(rows[idx].text,recognized.transcript);
  report('다른 문장 또는 인식 오류 가능성이 있어 점수를 표시하거나 저장하지 않습니다. 비교 그래프는 연습용입니다.');return;
 }
