@@ -67,10 +67,49 @@ $('batchManifest').onclick=()=>{if(busy)return;const url=URL.createObjectURL(new
 $('batchImport').onclick=async()=>{if(busy||!storageReady)return;const files=Array.from($('batchFiles').files);lock(true);$('batchResults').replaceChildren();try{metadata=await refStore.metadata();const entries=ReferenceBatch.plan(files,rows,metadata);const results=await ReferenceBatch.run(entries,{prepare:async blob=>({blob,pitch:await decode(blob),pitchVersion:Pitch.VERSION,source:'batch',revision:await References.revision(blob),updatedAt:new Date().toISOString()}),insert:(k,r)=>refStore.insertIfAbsent(k,r),onProgress:(n,total,r)=>{const li=document.createElement('li');li.textContent=r.name+' · '+r.reason;$('batchResults').append(li);$('batchStatus').textContent=`처리 중 ${n}/${total}`;}});const count=status=>results.filter(r=>r.status===status).length;$('batchStatus').textContent=`신규 ${count('added')}개 · 기존 보존 ${count('existing')}개 · 중복 ${count('duplicate')}개 · 잘못된 파일 ${count('invalid')}개 · 실패 ${count('failed')}개`;if(results.some(r=>r.status==='added'))resetResult();}catch(e){$('batchStatus').textContent='일괄 등록 오류: '+e.message;}finally{try{metadata=await refStore.metadata();refs.clear();const r=await refStore.get(key());if(r)refs.set(key(),r);list();}catch(e){refs.clear();$('batchStatus').textContent+=' / 등록 현황 재조회 실패: '+e.message;}$('batchFiles').value='';lock(false);}};
 $('refFile').onchange=async()=>{const f=$('refFile').files[0];if(!f||busy)return;const k=key();lock(true);try{if(f.size>20*1024*1024)throw Error('20MB 이하의 음원만 지원합니다.');await storeReference(k,f,await decode(f),'file');resetResult();report('기준 음원 등록 완료. '+(storageReady?'기기에 저장했습니다.':'현재 세션에만 저장했습니다.')+' 음원 내용과 성별은 직접 확인해야 합니다.');}catch(e){report(e.message);}finally{$('refFile').value='';lock(false);}};
 $('clearRef').onclick=async()=>{if(busy)return;const k=key();lock(true);try{if(storageReady)await refStore.remove(k);refs.delete(k);delete metadata[k];resetResult();list();report('기준 음원을 해제했습니다. 과거 점수는 별도 보존합니다.');}catch(e){report('기준 음원 해제 실패: '+e.message);}finally{lock(false);}};
-async function speak(){const {voice:v}=await VoiceProfile.waitForVoice(synth);if(!v)throw Error('내장 한국어 음원이 아직 준비되지 않았고, 기기에서 한국어 TTS를 찾지 못했습니다.');return new Promise((resolve,reject)=>{const options=VoiceProfile.speechOptions(rows[current].text,$('speed').value);const u=new SpeechSynthesisUtterance(options.text);u.voice=v;u.lang=v.lang;u.rate=options.rate;u.pitch=options.pitch;const timer=setTimeout(()=>{synth.cancel();reject(Error('음성 재생 시간이 초과되었습니다.'));},60000);u.onend=()=>{clearTimeout(timer);resolve();};u.onerror=e=>{clearTimeout(timer);reject(Error('TTS 재생 실패: '+e.error));};synth.cancel();synth.speak(u);});}
-function playAudio(url,revoke=false){return new Promise((resolve,reject)=>{const a=new Audio(url);let ended=false;const finish=e=>{if(ended)return;ended=true;clearTimeout(timer);a.pause();if(revoke)URL.revokeObjectURL(url);e?reject(e):resolve();};const timer=setTimeout(()=>finish(Error('음원 재생 시간이 초과되었습니다.')),120000);a.playbackRate=Number($('speed').value);if('preservesPitch' in a)a.preservesPitch=true;a.onended=()=>finish();a.onerror=()=>finish(Error('음원 재생 실패'));a.play().catch(finish);});}
-function playRef(r){return playAudio(URL.createObjectURL(r.blob),true);}
-$('listen').onclick=async()=>{if(busy)return;lock(true);resetResult();try{const r=refs.get(key()),b=bundled();report(b?'내장 AI 음원 재생 중…':'표준어 듣기 중…');if(b){const shared=await getSharedReference(rows[current],b);await playRef(shared);}else if(developerMode&&r)await playRef(r);else await speak();if($('auto').checked){await start('user',true);return;}report('재생 완료. 따라 말하기를 눌러 주세요.');}catch(e){report(e.message);}lock(false);};
+let listenSession=null;
+async function speak(signal){
+ const {voice:v}=await VoiceProfile.waitForVoice(synth);
+ if(signal.aborted)return;
+ if(!v)throw Error('내장 한국어 음원이 아직 준비되지 않았고, 기기에서 한국어 TTS를 찾지 못했습니다.');
+ return new Promise((resolve,reject)=>{
+  const options=VoiceProfile.speechOptions(rows[current].text,$('speed').value);
+  const u=new SpeechSynthesisUtterance(options.text);u.voice=v;u.lang=v.lang;u.rate=options.rate;u.pitch=options.pitch;
+  let ended=false;const finish=e=>{if(ended)return;ended=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);u.onend=null;u.onerror=null;e?reject(e):resolve();};
+  const cancel=()=>{finish();synth.cancel();};
+  const timer=setTimeout(()=>{finish(Error('음성 재생 시간이 초과되었습니다.'));synth.cancel();},60000);
+  u.onend=()=>finish();u.onerror=e=>finish(Error('TTS 재생 실패: '+e.error));
+  signal.addEventListener('abort',cancel,{once:true});if(signal.aborted){cancel();return;}
+  try{synth.cancel();synth.speak(u);}catch(e){finish(e);}
+ });
+}
+function playAudio(url,revoke=false,signal){
+ return new Promise((resolve,reject)=>{
+  const a=new Audio(url);let ended=false;
+  const finish=e=>{if(ended)return;ended=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);a.onended=null;a.onerror=null;a.pause();if(revoke)URL.revokeObjectURL(url);e?reject(e):resolve();};
+  const cancel=()=>finish();const timer=setTimeout(()=>finish(Error('음원 재생 시간이 초과되었습니다.')),120000);
+  a.playbackRate=Number($('speed').value);if('preservesPitch' in a)a.preservesPitch=true;
+  a.onended=()=>finish();a.onerror=()=>finish(Error('음원 재생 실패'));
+  signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted){cancel();return;}
+  try{a.play().catch(finish);}catch(e){finish(e);}
+ });
+}
+function playRef(r,signal){return playAudio(URL.createObjectURL(r.blob),true,signal);}
+$('listen').onclick=async()=>{
+ if(busy&&!listenSession)return;
+ listenSession?.abort();
+ const session=new AbortController();listenSession=session;
+ lock(true);$('listen').disabled=false;resetResult();
+ try{
+  const r=refs.get(key()),b=bundled();report(b?'내장 AI 음원 재생 중…':'표준어 듣기 중…');
+  if(b){const shared=await getSharedReference(rows[current],b);if(session.signal.aborted)return;await playRef(shared,session.signal);}
+  else if(developerMode&&r)await playRef(r,session.signal);else await speak(session.signal);
+  if(session.signal.aborted||listenSession!==session)return;
+  if($('auto').checked){listenSession=null;$('listen').disabled=true;await start('user',true);return;}
+  report('재생 완료. 다시 듣거나 따라 말하기를 눌러 주세요.');
+ }catch(e){if(listenSession===session&&!session.signal.aborted)report(e.message);}
+ finally{if(listenSession===session){listenSession=null;lock(false);}}
+};
 function draw(a,b){$('graph').hidden=false;$('graphLegend').hidden=false;$('graphLegend').textContent=a.length?'파랑: 기준 음성 / 주황: 내 음성':'주황: 내 음성의 상대 높낮이 (표준어 기준 비교 아님)';const c=$('graph').getContext('2d');c.clearRect(0,0,560,180);c.strokeStyle='#d2dceb';c.beginPath();c.moveTo(10,90);c.lineTo(550,90);c.stroke();const scale=Math.max(6,...a.map(Math.abs),...b.map(Math.abs));for(const [v,color] of [[a,'#3468d4'],[b,'#e78a36']]){c.strokeStyle=color;c.lineWidth=3;c.beginPath();Pitch.resample(v).forEach((n,i)=>{const x=10+i*540/47,y=90-n/scale*75;i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}}
 async function start(mode,fromPlayback=false){if(busy&&!fromPlayback)return;lock(true);resetResult();let stream,recognizer;try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('마이크는 HTTPS 또는 localhost에서 지원됩니다.');const prepared=mode==='user'?await Utterance.prepare(window.SpeechRecognition||window.webkitSpeechRecognition):null;if(mode==='user'&&!prepared?.recognition)await maybeShowPack();stream=await navigator.mediaDevices.getUserMedia({audio:true});const rec=new MediaRecorder(stream),chunks=[],k=key(),idx=current;let timer,stopTimer,finished=false;recording=rec;rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};const fail=message=>{if(finished)return;finished=true;clearTimeout(timer);clearTimeout(stopTimer);try{recognizer?.cancel();}catch{}stream.getTracks().forEach(t=>t.stop());recording=null;requestStop=null;$('stop').disabled=true;report(message);lock(false);};
 requestStop=()=>{if(finished||rec.state!=='recording')return;$('stop').disabled=true;report('녹음 종료 중… 분석을 준비합니다.');stopTimer=setTimeout(()=>fail('녹음 종료 응답 시간 초과. 다시 녹음해 주세요.'),8000);try{rec.stop();}catch(e){fail('녹음 종료 실패: '+e.message);}};
