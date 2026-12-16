@@ -121,7 +121,7 @@ if(!p.length){$('result').textContent+='\n5단계 평가 불가 · 다시 녹음
 if(!b){$('result').textContent+='\n5단계 평가 불가 · 비교 음원 없음';report('비교할 내장 음원이 없어 점수는 보류합니다.');return;}
 let r,referencePitch;try{r=await getSharedReference(rows[idx],b);if(!r.analysis)r.analysis=await decode(r.blob,true);referencePitch=r.analysis.contour;}catch(e){$('result').textContent+='\n5단계 평가 불가';report('기준 WAV 분석 실패: '+e.message);return;}
 const score=Pitch.compare(referencePitch,p);if(score===null){$('result').textContent+='\n5단계 평가 불가';report('평가 가능한 음성 구간이 부족합니다.');return;}
-const comparison=Acoustic.compare(r.analysis.features,userFeatures),combined=Acoustic.grade(score,comparison);
+const comparison=Acoustic.compare(r.analysis.features,userFeatures),assessment=Acoustic.practiceScores(score,comparison);
 draw(referencePitch,p);
 if(comparison)drawRhythm(r.analysis.features,userFeatures);
 report('WAV 비교 완료 · 한국어 인식 결과 확인 중…');
@@ -131,11 +131,12 @@ if(gate==='mismatch'){
  $('retryHint').textContent=Utterance.describeDifferences(rows[idx].text,recognized.transcript);
  report('다른 문장 또는 인식 오류 가능성이 있어 점수를 표시하거나 저장하지 않습니다. 비교 그래프는 연습용입니다.');return;
 }
-if(combined===null){$('result').textContent='5단계 평가 불가 · 소리 패턴 또는 리듬 분석 부족';report('비교 가능한 음성 특징이 부족해서 점수는 보류합니다.');return;}
-const practice=combined,l=Pitch.level(practice),labels=['','많이 다름','다소 다름','보통','비슷함','매우 비슷함'];
-const summary='음성 유사도 (연습용'+(gate==='match'?'':' · 문장 미확인')+')\n'+'★'.repeat(l)+'☆'.repeat(5-l)+'  '+l+'/5단계 · '+practice+'점 · '+labels[l]+'\n억양 '+score+'점 · 소리 패턴 '+comparison.sound+'점 · 리듬 '+comparison.rhythm+'점\n발음 정확도: 별도 음소 모델 필요';
+if(assessment===null){$('result').textContent='5단계 평가 불가 · 소리 패턴 또는 리듬 분석 부족';report('비교 가능한 음성 특징이 부족해서 점수는 보류합니다.');return;}
+const practice=assessment.total,l=Acoustic.level(practice),labels=['','다시 따라 해 봐요','억양을 교정해 봐요','조금만 더 연습해요','자연스러워요','매우 훌륭해요'];
+const summary='음성 유사도 (연습용'+(gate==='match'?'':' · 문장 미확인')+')\n'+'★'.repeat(l)+'☆'.repeat(5-l)+'  '+l+'/5단계 · '+practice+'점 · '+labels[l]+'\n억양 '+assessment.intonation+'점 · 소리 패턴 '+assessment.sound+'점 · 리듬 '+assessment.rhythm+'점 · 속도 '+assessment.speed+'점\n발음 정확도: 별도 음소 모델 필요';
 $('result').textContent=summary;
-const ratio=comparison.userDuration/comparison.referenceDuration;$('retryHint').textContent=ratio>1.25?'기준 음원보다 말하는 시간이 깁니다. 다시 듣고 속도를 맞춰 보세요.':ratio<.8?'기준 음원보다 말하는 시간이 짧습니다. 문장 전체를 천천히 따라 말해 보세요.':'기준 음원의 말하기 길이와 비슷합니다.';
+const weakest=[['억양',assessment.intonation,'파란 그래프와 주황 그래프의 올라가고 내려가는 부분을 비교해 보세요.'],['소리 패턴',assessment.sound,'기준 음원을 다시 듣고 각 음절을 또렷하게 따라 말해 보세요.'],['리듬',assessment.rhythm,'끊어 읽는 위치와 강세를 맞춰 보세요.'],['속도',assessment.speed,comparison.userDuration>comparison.referenceDuration?'조금 더 자연스럽게 이어 말해 보세요.':'조금 더 천천히 문장 전체를 말해 보세요.']].sort((a,b)=>a[1]-b[1])[0];
+$('retryHint').textContent=weakest[1]>=90?'잘 따라 했어요! 지금의 억양과 리듬을 유지해 보세요.':weakest[0]+' 연습: '+weakest[2];
 const approved=b.verifiedStandard&&gate==='match';
 report('연습용 유사도입니다. '+(!b.verifiedStandard?'AI 기준 음원은 표준 발음 검수 전입니다. ':'')+(gate!=='match'?'문장 일치는 확인되지 않았습니다. 다른 문장도 높은 유사도가 나올 수 있습니다. ':'')+'발음 정확도와 다르며 '+(approved?'검수된 억양 참고 점수만 기록합니다.':'정식 평가 기록에는 저장하지 않습니다.'));
 if(!approved)return;
