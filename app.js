@@ -21,7 +21,7 @@ function selectedVoice(){return VoiceProfile.select(synth?.getVoices()||[]);}
 function bundled(){return VoiceProfile.embedded(rows[current]);}
 function allRecords(id){return [...historyView.forSentence(id,profile),...historyView.forSentence(id,'male').map(r=>({...r,current:false,legacyMale:true}))];}
 function refreshVoices(){if(!$('lesson').hidden)refreshRef();}
-function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textContent=b?(b.verifiedStandard?'내장 검수 음원 · 듣기와 억양 비교에 동일 파일 사용':'내장 AI 합성 음원 · WAV 연습 평가'):developerMode&&r?'개발용 등록 음원 · 듣기 전용':selectedVoice().voice?'기기 한국어 TTS · 듣기 전용 (파일 추출 불가)':'내장 음원 미등록 · 기기 음성 확인 중 또는 미지원';$('clearRef').disabled=busy||!r;}
+function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textContent=b?(b.verifiedStandard?'내장 검수 음원 · 듣기와 억양 비교에 동일 파일 사용':'내장 AI 합성 음원 · 듣기 및 그래프 비교'):developerMode&&r?'개발용 등록 음원 · 듣기 전용':selectedVoice().voice?'기기 한국어 TTS · 듣기 전용 (파일 추출 불가)':'내장 음원 미등록 · 기기 음성 확인 중 또는 미지원';$('clearRef').disabled=busy||!r;}
 async function loadCurrent(){lock(true);const k=key();try{if(storageReady){refs.clear();const r=await refStore.get(k);if(r){refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};}else delete metadata[k];list();}}catch(e){delete metadata[k];refs.delete(k);list();report('기준 음원 불러오기 실패: '+e.message);}finally{lock(false);}}
 async function storeReference(k,blob,pitch,source){const r={blob,pitch,pitchVersion:Pitch.VERSION,source,revision:await References.revision(blob),updatedAt:new Date().toISOString()};if(storageReady)await refStore.save(k,r);refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};refreshRef();refreshCoverage();list();}
 function resetResult(){$('graph').hidden=true;$('graphLegend').hidden=true;$('rhythmGraph').hidden=true;$('rhythmLegend').hidden=true;$('transcript').textContent='';$('retryHint').textContent='';$('result').textContent='';$('graph').getContext('2d').clearRect(0,0,560,180);$('play').hidden=true;report('');}
@@ -131,12 +131,17 @@ if(gate==='mismatch'&&!nearMatch){
  $('retryHint').textContent=Utterance.describeDifferences(rows[idx].text,recognized.transcript);
  report('다른 문장 또는 인식 오류 가능성이 있어 점수를 표시하거나 저장하지 않습니다. 비교 그래프는 연습용입니다.');return;
 }
-// A hash-checked WAV can give practice similarity without speech recognition.
-// Only reviewed references with confirmed utterance matches enter pitch history.
+// Scores require a reviewed reference with matching revision. Graphs remain available.
+// Only confirmed utterance matches enter pitch history.
  if(r.revision!==b.sha256){
   $('result').textContent='5단계 평가 불가';report('기준 음원 파일 검증 실패');return;
  }
- const recordEligible=b.verifiedStandard===true&&r.verifiedStandard===true&&gate==='match'&&!userFeatures?.relaxed&&!r.analysis.features?.relaxed;
+ if(b.verifiedStandard!==true||r.verifiedStandard!==true){
+  $('result').textContent='억양·리듬 비교 완료 · 점수 보류';
+  $('retryHint').textContent='제시 음원을 다시 듣고 파란 그래프와 주황 그래프를 비교해 보세요.';
+  report('기준 음원 청취 검수 전에는 점수를 생성하지 않습니다.');return;
+ }
+ const recordEligible=gate==='match'&&!userFeatures?.relaxed&&!r.analysis.features?.relaxed;
  const score=Pitch.compare(referencePitch,p);if(score===null){$('result').textContent='5단계 평가 불가';report('평가 가능한 음성 구간이 부족합니다.');return;}
  const comparison=Acoustic.compare(r.analysis.features,userFeatures),assessment=Acoustic.practiceScores(score,comparison);
  if(assessment===null){$('result').textContent='5단계 평가 불가 · 소리 패턴 또는 리듬 분석 부족';report('비교 가능한 음성 특징이 부족해서 점수는 보류합니다.');return;}
