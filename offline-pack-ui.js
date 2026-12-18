@@ -1,7 +1,7 @@
 /* User-initiated offline pack controls; no learning data access. */
 (function(){
 'use strict';
-const VERSION='dialect-coach-v039';
+const VERSION='dialect-coach-v040';
 const $=id=>document.getElementById(id);
 const check=$('offlineCheck'),download=$('offlineDownload'),cancel=$('offlineCancel'),status=$('offlineStatus'),progress=$('offlineProgress');
 let busy=false,controller;
