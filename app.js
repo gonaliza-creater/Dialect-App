@@ -26,7 +26,7 @@ function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textCont
 async function loadCurrent(){lock(true);const k=key();try{if(storageReady){refs.clear();const r=await refStore.get(k);if(r){refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};}else delete metadata[k];list();}}catch(e){delete metadata[k];refs.delete(k);list();report('기준 음원 불러오기 실패: '+e.message);}finally{lock(false);}}
 async function storeReference(k,blob,pitch,source){const r={blob,pitch,pitchVersion:Pitch.VERSION,source,revision:await References.revision(blob),updatedAt:new Date().toISOString()};if(storageReady)await refStore.save(k,r);refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};refreshRef();refreshCoverage();list();}
 function resetResult(){$('graph').hidden=true;$('graphLegend').hidden=true;$('rhythmGraph').hidden=true;$('rhythmLegend').hidden=true;$('transcript').textContent='';$('retryHint').textContent='';$('result').textContent='';$('graph').getContext('2d').clearRect(0,0,560,180);$('play').hidden=true;report('');}
-function lock(v){busy=v;for(const id of ['batchManifest','batchFiles','listen','record','ref','refFile','speed','auto','next','voiceSearch','packCheck','search','subcategory','save','back'])$(id).disabled=v;$('nav').querySelectorAll('button').forEach(b=>b.disabled=v);$('subnav').querySelectorAll('button').forEach(b=>b.disabled=v);$('items').querySelectorAll('button').forEach(b=>b.disabled=v);refreshRef();refreshCoverage();refreshPager();$('packInstall').disabled=v||packState!=='downloadable'||typeof SR?.install!=='function';}
+function lock(v){busy=v;for(const id of ['batchManifest','batchFiles','listen','record','ref','refFile','speed','auto','next','voiceSearch','packCheck','search','subcategory','save','back','updateApp'])$(id).disabled=v;$('nav').querySelectorAll('button').forEach(b=>b.disabled=v);$('subnav').querySelectorAll('button').forEach(b=>b.disabled=v);$('items').querySelectorAll('button').forEach(b=>b.disabled=v);refreshRef();refreshCoverage();refreshPager();$('packInstall').disabled=v||packState!=='downloadable'||typeof SR?.install!=='function';}
 function initializeVoice(){refreshVoices();resetResult();list();loadCurrent();}
 if(synth){synth.addEventListener('voiceschanged',refreshVoices);}
 function refreshPager(){const p=LessonSearch.page(matches,pageNumber);$('prevPage').disabled=busy||p.number===0;$('nextPage').disabled=busy||p.number>=p.pages-1;$('next').disabled=busy||!p.total; $('pager').hidden=screen!=='list'||p.pages===1;}
@@ -154,6 +154,13 @@ report(recordEligible?'억양 연습 기록 저장 완료.':'');
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
 init();
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+// Update the shell without clearing learning records or WAV storage.
+function freshStart(){const next=new URL(location.href);next.searchParams.set('v','042');next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
+$('updateApp').onclick=()=>{if(!busy&&$('offlineCancel').disabled)freshStart();else if(!busy)$('offlineStatus').textContent='음원 저장이 끝난 뒤 새로고침해 주세요.';};
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ const service=navigator.serviceWorker;const hadController=!!service.controller;let changed=false;
+ service.addEventListener('controllerchange',()=>{if(changed||!hadController)return;changed=true;if(!busy&&screen==='home'&&$('offlineCancel').disabled)freshStart();else $('updateApp').textContent='업데이트 완료 · 새로고침';});
+ service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{const check=()=>reg.update().catch(()=>{});check();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});}).catch(()=>{});
+}
 
 

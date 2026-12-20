@@ -1,22 +1,25 @@
 'use strict';
 importScripts('./audio-manifest.js?v=026','./offline-pack.js?v=039');
-const CACHE='dialect-coach-v041',PREVIOUS='dialect-coach-v040';
-const FILES=['./','./index.html','./app.js?v=041','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=036','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=041'];
+const CACHE='dialect-coach-v042';
+const FILES=['./','./index.html','./app.js?v=042','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=036','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=042'];
 const scope=new URL(self.registration.scope);
 const entries=OfflinePack.plan(JESSY_AUDIO,scope.href);
 const byURL=new Map(entries.map(e=>[e.url,e]));
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(new URL(f,scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 async function migrate(){
  const target=await caches.open(CACHE);
  // Retain the old cache on storage errors; only copy bytes matching the current manifest.
- if(await caches.has(PREVIOUS)){
-  const old=await caches.open(PREVIOUS);let failed=false;
+ const previous=(await caches.keys()).filter(name=>/^dialect-coach-v\d+$/.test(name)&&name!==CACHE).sort().reverse();
+ for(const name of previous){
+  const old=await caches.open(name);let failed=false;
   for(const request of await old.keys()){
    const entry=byURL.get(request.url);if(!entry)continue;
-   let bytes;try{bytes=await OfflinePack.checked(await old.match(request),entry,crypto);}catch{continue;}
-   try{await target.put(entry.url,new Response(bytes,{headers:{'Content-Type':'audio/wav'}}));await OfflinePack.checked(await target.match(entry.url),entry,crypto);}catch{failed=true;}
+   let bytes;try{bytes=await OfflinePack.checked(await old.match(request),entry,crypto);}catch{failed=true;continue;}
+   try{const present=await target.match(entry.url);if(present){try{await OfflinePack.checked(present,entry,crypto);continue;}catch{}}
+    await target.put(entry.url,new Response(bytes,{headers:{'Content-Type':'audio/wav'}}));await OfflinePack.checked(await target.match(entry.url),entry,crypto);
+   }catch{failed=true;}
   }
-  if(!failed)await caches.delete(PREVIOUS);
+  if(!failed)await caches.delete(name);
  }
  // Precache first 24 for new installs; failure does not prevent text-only app start.
  await OfflinePack.run({manifest:{...JESSY_AUDIO,entries:Object.fromEntries(Object.entries(JESSY_AUDIO.entries).slice(0,24))},base:scope.href,cache:target,download:true,concurrency:3}).catch(()=>{});
@@ -28,11 +31,14 @@ self.addEventListener('fetch',e=>{
  if(e.request.headers.get('X-Dialect-Pack')==='1'&&byURL.has(url.href)){e.respondWith(fetch(e.request));return;}
  e.respondWith((async()=>{
   const cache=await caches.open(CACHE);
-  if(e.request.mode==='navigate'){try{return await fetch(e.request);}catch{return (await cache.match(new URL('index.html',scope).href))||Response.error();}}
+  if(e.request.mode==='navigate'){try{const live=await fetch(e.request,{cache:'no-store'});if(live.ok)return live;}catch{}return (await cache.match(new URL('index.html',scope).href))||Response.error();}
   const entry=byURL.get(url.href);
   if(entry){
    const cached=await cache.match(entry.url);
    if(cached){try{await OfflinePack.checked(cached.clone(),entry,crypto);return cached;}catch{}}
+   for(const name of (await caches.keys()).filter(n=>/^dialect-coach-v\d+$/.test(n)&&n!==CACHE).sort().reverse()){
+    try{const old=await caches.open(name),response=await old.match(entry.url);if(!response)continue;const bytes=await OfflinePack.checked(response.clone(),entry,crypto);try{await cache.put(entry.url,new Response(bytes,{headers:{'Content-Type':'audio/wav'}}));}catch{}return response;}catch{}
+   }
    const response=await fetch(e.request);
    if(response.status===200){try{const bytes=await OfflinePack.checked(response.clone(),entry,crypto);await cache.put(entry.url,new Response(bytes,{headers:{'Content-Type':'audio/wav'}}));}catch{}}
    return response;
