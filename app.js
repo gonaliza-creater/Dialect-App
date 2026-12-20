@@ -26,7 +26,7 @@ function refreshRef(){const r=refs.get(key()),b=bundled();$('refState').textCont
 async function loadCurrent(){lock(true);const k=key();try{if(storageReady){refs.clear();const r=await refStore.get(k);if(r){refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};}else delete metadata[k];list();}}catch(e){delete metadata[k];refs.delete(k);list();report('기준 음원 불러오기 실패: '+e.message);}finally{lock(false);}}
 async function storeReference(k,blob,pitch,source){const r={blob,pitch,pitchVersion:Pitch.VERSION,source,revision:await References.revision(blob),updatedAt:new Date().toISOString()};if(storageReady)await refStore.save(k,r);refs.set(k,r);metadata[k]={revision:r.revision,source:r.source,updatedAt:r.updatedAt};refreshRef();refreshCoverage();list();}
 function resetResult(){$('graph').hidden=true;$('graphLegend').hidden=true;$('rhythmGraph').hidden=true;$('rhythmLegend').hidden=true;$('transcript').textContent='';$('retryHint').textContent='';$('result').textContent='';$('graph').getContext('2d').clearRect(0,0,560,180);$('play').hidden=true;report('');}
-function lock(v){busy=v;for(const id of ['batchManifest','batchFiles','listen','record','ref','refFile','speed','auto','next','voiceSearch','packCheck','search','subcategory','save','back','updateApp'])$(id).disabled=v;$('nav').querySelectorAll('button').forEach(b=>b.disabled=v);$('subnav').querySelectorAll('button').forEach(b=>b.disabled=v);$('items').querySelectorAll('button').forEach(b=>b.disabled=v);refreshRef();refreshCoverage();refreshPager();$('packInstall').disabled=v||packState!=='downloadable'||typeof SR?.install!=='function';}
+function lock(v){busy=v;for(const id of ['batchManifest','batchFiles','listen','record','ref','refFile','speed','auto','next','voiceSearch','packCheck','search','subcategory','save','back','updateApp'])$(id).disabled=v;$('nav').querySelectorAll('button').forEach(b=>b.disabled=v);$('subnav').querySelectorAll('button').forEach(b=>b.disabled=v);$('items').querySelectorAll('button').forEach(b=>b.disabled=v);refreshRef();refreshCoverage();refreshPager();$('packInstall').disabled=v||packState!=='downloadable'||typeof SR?.install!=='function';if(!v)applyPendingRelease();}
 function initializeVoice(){refreshVoices();resetResult();list();loadCurrent();}
 if(synth){synth.addEventListener('voiceschanged',refreshVoices);}
 function refreshPager(){const p=LessonSearch.page(matches,pageNumber);$('prevPage').disabled=busy||p.number===0;$('nextPage').disabled=busy||p.number>=p.pages-1;$('next').disabled=busy||!p.total; $('pager').hidden=screen!=='list'||p.pages===1;}
@@ -34,8 +34,8 @@ function list(reset=false){if(reset===true)pageNumber=0;historyView=PitchHistory
 function createTile(name,handler){const b=document.createElement('button'),icon=document.createElement('span'),label=document.createElement('span');b.className='tile';icon.className='tile-icon';icon.textContent=tileIcons[name]||'💬';icon.setAttribute('aria-hidden','true');label.className='tile-label';label.textContent=name;b.append(icon,label);b.setAttribute('aria-label',name);b.disabled=busy;b.onclick=()=>{if(!busy)handler();};return b;}
 function renderBrowse(){const searching=!!$('search').value.trim();$('nav').hidden=screen!=='home';$('subnav').hidden=screen!=='sub';$('items').hidden=screen!=='list';$('resultCount').hidden=screen!=='list';$('lesson').hidden=screen!=='lesson';$('back').hidden=screen==='home';$('trail').textContent=screen==='home'?'카테고리':screen==='sub'?cat:screen==='lesson'?rows[current].category+' · '+rows[current].subcategory:searching?'검색 결과':cat+($('subcategory').value?' · '+$('subcategory').value:'');}
 function selectCategory(c){cat=c;const sub=$('subcategory');sub.replaceChildren(new Option('하위 분류 전체',''));const names=searchIndex.subcategories(c);for(const name of names)sub.add(new Option(name,name));sub.value='';sub.parentElement.hidden=true;$('subnav').replaceChildren();const choose=name=>{sub.value=name;screen='list';list(true);};$('subnav').append(createTile('하위 분류 전체',()=>choose('')));for(const name of names)$('subnav').append(createTile(name,()=>choose(name)));screen=$('search').value.trim()||['전체','취약 문장','학습 기록'].includes(c)||!names.length?'list':'sub';list(true);}
-function goHome(){screen='home';cat='전체';$('search').value='';$('subcategory').value='';list(true);}
-$('back').onclick=()=>{if(busy)return;if(screen==='lesson'){screen=lessonFrom;list();}else if(screen==='list'&&!$('search').value.trim()&&!['전체','취약 문장','학습 기록'].includes(cat)&&searchIndex.subcategories(cat).length){screen='sub';list(true);}else goHome();};
+function goHome(){screen='home';cat='전체';$('search').value='';$('subcategory').value='';list(true);applyPendingRelease();}
+$('back').onclick=()=>{if(busy)return;if(screen==='lesson'){screen=lessonFrom;list();applyPendingRelease();}else if(screen==='list'&&!$('search').value.trim()&&!['전체','취약 문장','학습 기록'].includes(cat)&&searchIndex.subcategories(cat).length){screen='sub';list(true);}else goHome();};
 const theme=$('themeSelect');const themes=['dark','navy','green'];function applyTheme(v){if(document.documentElement)document.documentElement.setAttribute('data-theme',v);theme.value=v;}const initialTheme=get('dialect.theme','dark');applyTheme(themes.includes(initialTheme)?initialTheme:'dark');theme.onchange=()=>{if(themes.includes(theme.value)){applyTheme(theme.value);put('dialect.theme',theme.value);}};
 $('prevPage').onclick=()=>{if(!busy){pageNumber--;list();}};$('nextPage').onclick=()=>{if(!busy){pageNumber++;list();}};$('subcategory').onchange=()=>list(true);
 function renderPronunciation(row){const notes=PronunciationGuide.forSentence(row),panel=$('pronunciationGuide'),list=$('pronunciationNotes');list.replaceChildren();panel.hidden=!notes.length;panel.open=false;for(const note of notes){const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=note.written+' → ['+note.reading+']';const detail=document.createElement('p');detail.className='hint';detail.textContent=note.explanation+' (제'+note.articles.join('·제')+'항)';li.append(strong,detail);list.append(li);}}
@@ -153,14 +153,42 @@ report(recordEligible?'억양 연습 기록 저장 완료.':'');
  const hk=References.historyKey(k,r.revision);history[hk]=References.addScore(PitchHistory.valid(history[hk])?history[hk]:null,score);if(!put('dialect.pitchHistory.v014',history))report($('status').textContent+' · 저장 공간 오류: 점수는 현재 세션에만 유지됩니다.');if(score<70){saved[idx]=true;put('saved',saved);$('save').textContent='★ 저장 해제';}list();}catch(e){report(e.message);}finally{await textCheck;lock(false);}};rec.start();if(mode==='user')recognizer=Utterance.begin(prepared,stream.getAudioTracks()[0]);$('stop').disabled=false;report('녹음 중… 말을 마치면 녹음 종료를 누르세요.');timer=setTimeout(()=>requestStop?.(),30000);}catch(e){recognizer?.cancel();stream?.getTracks().forEach(t=>t.stop());recording=null;requestStop=null;report('마이크 사용 불가: '+e.message+' · 브라우저의 마이크 권한을 허용한 후 다시 눌러 주세요.');$('stop').disabled=true;lock(false);}}
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
-init();
 // Update the shell without clearing learning records or WAV storage.
-function freshStart(){const next=new URL(location.href);next.searchParams.set('v','042');next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
-$('updateApp').onclick=()=>{if(!busy&&$('offlineCancel').disabled)freshStart();else if(!busy)$('offlineStatus').textContent='음원 저장이 끝난 뒤 새로고침해 주세요.';};
-if('serviceWorker' in navigator&&location.protocol!=='file:'){
- const service=navigator.serviceWorker;const hadController=!!service.controller;let changed=false;
- service.addEventListener('controllerchange',()=>{if(changed||!hadController)return;changed=true;if(!busy&&screen==='home'&&$('offlineCancel').disabled)freshStart();else $('updateApp').textContent='업데이트 완료 · 새로고침';});
- service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{const check=()=>reg.update().catch(()=>{});check();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});}).catch(()=>{});
+const APP_RELEASE=43;
+let pendingRelease=0,refreshing=false,releaseCheck=null,lastReleaseCheck=0;
+function freshStart(version=APP_RELEASE){if(refreshing)return;refreshing=true;const next=new URL(location.href);next.searchParams.set('v',String(version).padStart(3,'0'));next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
+function applyPendingRelease(){
+ if(pendingRelease<=APP_RELEASE||refreshing)return;
+ // Never interrupt an utterance, a download, or an on-screen result.
+ if(!busy&&screen!=='lesson'&&$('offlineCancel').disabled){
+  // Limit retries if a CDN edge has advertised the new version before serving its shell.
+  const marker='dialect.updateAttempt.'+pendingRelease;try{const previous=Number(sessionStorage.getItem(marker)||0);if(Date.now()-previous<30000)return;sessionStorage.setItem(marker,String(Date.now()));}catch{}
+  freshStart(pendingRelease);
+ }
+ else $('updateApp').textContent='새 버전 준비 · 학습 후 자동 적용';
 }
+function queueRelease(version){if(Number.isSafeInteger(version)&&version>APP_RELEASE){pendingRelease=Math.max(pendingRelease,version);applyPendingRelease();}}
+async function checkRelease(force=false){
+ if(releaseCheck)return releaseCheck;
+ if(!force&&Date.now()-lastReleaseCheck<10000)return;
+ lastReleaseCheck=Date.now();
+ releaseCheck=(async()=>{try{
+  const url=new URL('./release.json',location.href);url.searchParams.set('check',Date.now().toString());
+  const response=await fetch(url,{cache:'no-store'});if(!response.ok)return;
+  const published=await response.json();queueRelease(published.version);
+ }catch{}finally{releaseCheck=null;}})();return releaseCheck;
+}
+$('updateApp').onclick=()=>{if(!busy&&$('offlineCancel').disabled)freshStart(Math.max(APP_RELEASE,pendingRelease));else if(!busy)$('offlineStatus').textContent='음원 저장이 끝난 뒤 새로고침해 주세요.';};
 
-
+init();
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ const service=navigator.serviceWorker;let registration=null;
+ function checkUpdate(force=false){checkRelease(force);registration?.update().catch(()=>{});applyPendingRelease();}
+ service.addEventListener('controllerchange',()=>{checkUpdate(true);});
+ service.addEventListener('message',e=>{if(e.data?.type==='dialect-release')queueRelease(e.data.version);});
+ service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg;checkUpdate(true);}).catch(()=>checkRelease(true));
+ function resumed(){if(document.visibilityState!=='hidden')checkUpdate();}
+ document.addEventListener('visibilitychange',resumed);
+ window.addEventListener('pageshow',resumed);window.addEventListener('focus',resumed);window.addEventListener('online',()=>checkUpdate(true));
+ setInterval(()=>{if(document.visibilityState==='visible')checkUpdate();},60000);
+}
