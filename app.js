@@ -35,7 +35,44 @@ function createTile(name,handler){const b=document.createElement('button'),icon=
 function renderBrowse(){const searching=!!$('search').value.trim();$('nav').hidden=screen!=='home';$('subnav').hidden=screen!=='sub';$('items').hidden=screen!=='list';$('resultCount').hidden=screen!=='list';$('lesson').hidden=screen!=='lesson';$('back').hidden=screen==='home';$('trail').textContent=screen==='home'?'카테고리':screen==='sub'?cat:screen==='lesson'?rows[current].category+' · '+rows[current].subcategory:searching?'검색 결과':cat+($('subcategory').value?' · '+$('subcategory').value:'');}
 function selectCategory(c){cat=c;const sub=$('subcategory');sub.replaceChildren(new Option('하위 분류 전체',''));const names=searchIndex.subcategories(c);for(const name of names)sub.add(new Option(name,name));sub.value='';sub.parentElement.hidden=true;$('subnav').replaceChildren();const choose=name=>{sub.value=name;screen='list';list(true);};$('subnav').append(createTile('하위 분류 전체',()=>choose('')));for(const name of names)$('subnav').append(createTile(name,()=>choose(name)));screen=$('search').value.trim()||['전체','취약 문장','학습 기록'].includes(c)||!names.length?'list':'sub';list(true);}
 function goHome(){screen='home';cat='전체';$('search').value='';$('subcategory').value='';list(true);applyPendingRelease();}
-$('back').onclick=()=>{if(busy)return;if(screen==='lesson'){screen=lessonFrom;list();applyPendingRelease();}else if(screen==='list'&&!$('search').value.trim()&&!['전체','취약 문장','학습 기록'].includes(cat)&&searchIndex.subcategories(cat).length){screen='sub';list(true);}else goHome();};
+function goBack(){if(busy)return;if(screen==='lesson'){screen=lessonFrom;list();applyPendingRelease();}else if(screen==='list'&&!$('search').value.trim()&&!['전체','취약 문장','학습 기록'].includes(cat)&&searchIndex.subcategories(cat).length){screen='sub';list(true);}else if(screen!=='home')goHome();else showExitDialog();}
+$('back').onclick=goBack;
+// A PWA needs a same-document history entry for Android's system Back.
+const navHistory=window.history;
+const navKey='dialectBackGuardV1';
+let leavingApp=false;
+const exitDialog=document.createElement('dialog');
+exitDialog.setAttribute('aria-label','앱 종료 확인');
+exitDialog.style.cssText='background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(320px,85vw)';
+const exitText=document.createElement('p');exitText.textContent='앱을 종료하시겠습니까?';
+const exitActions=document.createElement('div');exitActions.className='action-row';
+const stayButton=document.createElement('button');stayButton.type='button';stayButton.textContent='취소';stayButton.autofocus=true;
+const exitButton=document.createElement('button');exitButton.type='button';exitButton.textContent='종료';exitButton.className='primary';
+exitActions.append(stayButton,exitButton);exitDialog.append(exitText,exitActions);document.body.append(exitDialog);
+function showExitDialog(){if(!exitDialog.open)exitDialog.showModal();}
+stayButton.onclick=()=>exitDialog.close();
+function armBackGuard(){
+ if(navHistory.state?.[navKey]==='guard')return;
+ navHistory.replaceState({...navHistory.state,[navKey]:'base'},'');
+ navHistory.pushState({...navHistory.state,[navKey]:'guard'},'');
+}
+exitButton.onclick=()=>{
+ exitDialog.close();leavingApp=true;
+ // Browser-hosted PWAs cannot reliably close their own OS window.
+ // Release the guard so native Back can leave if window.close is disallowed.
+ window.close();
+ if(navHistory.state?.[navKey]==='guard')navHistory.back();
+};
+window.addEventListener('popstate',()=>{
+ if(leavingApp){leavingApp=false;return;}
+ armBackGuard();
+ if(exitDialog.open){exitDialog.close();return;}
+ goBack();
+});
+window.addEventListener('pageshow',()=>{if(!leavingApp)armBackGuard();});
+document.addEventListener('pointerdown',()=>{if(!leavingApp)armBackGuard();},{capture:true});
+document.addEventListener('keydown',()=>{if(!leavingApp)armBackGuard();},{capture:true});
+armBackGuard();
 const theme=$('themeSelect');const themes=['dark','navy','green'];function applyTheme(v){if(document.documentElement)document.documentElement.setAttribute('data-theme',v);theme.value=v;}const initialTheme=get('dialect.theme','dark');applyTheme(themes.includes(initialTheme)?initialTheme:'dark');theme.onchange=()=>{if(themes.includes(theme.value)){applyTheme(theme.value);put('dialect.theme',theme.value);}};
 $('prevPage').onclick=()=>{if(!busy){pageNumber--;list();}};$('nextPage').onclick=()=>{if(!busy){pageNumber++;list();}};$('subcategory').onchange=()=>list(true);
 function renderPronunciation(row){const notes=PronunciationGuide.forSentence(row),panel=$('pronunciationGuide'),list=$('pronunciationNotes');list.replaceChildren();panel.hidden=!notes.length;panel.open=false;for(const note of notes){const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=note.written+' → ['+note.reading+']';const detail=document.createElement('p');detail.className='hint';detail.textContent=note.explanation+' (제'+note.articles.join('·제')+'항)';li.append(strong,detail);list.append(li);}}
@@ -162,7 +199,7 @@ report(recordEligible?'억양 연습 기록 저장 완료.':'');
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
 // Update the shell without clearing learning records or WAV storage.
-const APP_RELEASE=44;
+const APP_RELEASE=45;
 let pendingRelease=0,refreshing=false,releaseCheck=null,lastReleaseCheck=0;
 function freshStart(version=APP_RELEASE){if(refreshing)return;refreshing=true;const next=new URL(location.href);next.searchParams.set('v',String(version).padStart(3,'0'));next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
 function applyPendingRelease(){
