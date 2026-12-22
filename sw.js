@@ -1,7 +1,7 @@
 'use strict';
 importScripts('./audio-manifest.js?v=026','./offline-pack.js?v=039');
-const CACHE='dialect-coach-v046', RELEASE=46;
-const FILES=['./','./index.html','./app.js?v=046','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=046','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=044'];
+const CACHE='dialect-coach-v047', RELEASE=47;
+const FILES=['./','./index.html','./app.js?v=047','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=046','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=044'];
 const scope=new URL(self.registration.scope);
 const entries=OfflinePack.plan(JESSY_AUDIO,scope.href);
 const byURL=new Map(entries.map(e=>[e.url,e]));
