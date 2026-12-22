@@ -194,7 +194,7 @@ report(recordEligible?'억양 연습 기록 저장 완료.':'');
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
 // Update the shell without clearing learning records or WAV storage.
-const APP_RELEASE=47;
+const APP_RELEASE=48;
 let pendingRelease=0,refreshing=false,releaseCheck=null,lastReleaseCheck=0;
 function freshStart(version=APP_RELEASE){if(refreshing)return;refreshing=true;const next=new URL(location.href);next.searchParams.set('v',String(version).padStart(3,'0'));next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
 function applyPendingRelease(){
@@ -223,10 +223,11 @@ $('updateApp').onclick=()=>{if(!busy&&$('offlineCancel').disabled)freshStart(Mat
 init();
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
  const service=navigator.serviceWorker;let registration=null;
- function checkUpdate(force=false){checkRelease(force);registration?.update().catch(()=>{});applyPendingRelease();}
+ function activateWaiting(){registration?.waiting?.postMessage({type:'dialect-activate-update'});}
+ function checkUpdate(force=false){checkRelease(force);activateWaiting();registration?.update().then(activateWaiting).catch(()=>{});applyPendingRelease();}
  service.addEventListener('controllerchange',()=>{checkUpdate(true);});
  service.addEventListener('message',e=>{if(e.data?.type==='dialect-release')queueRelease(e.data.version);});
- service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg;checkUpdate(true);}).catch(()=>checkRelease(true));
+ service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg;reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed')activateWaiting();});});activateWaiting();checkUpdate(true);}).catch(()=>checkRelease(true));
  function resumed(){if(document.visibilityState!=='hidden')checkUpdate();}
  document.addEventListener('visibilitychange',resumed);
  window.addEventListener('pageshow',resumed);window.addEventListener('focus',resumed);window.addEventListener('online',()=>checkUpdate(true));

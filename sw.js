@@ -1,7 +1,7 @@
 'use strict';
 importScripts('./audio-manifest.js?v=026','./offline-pack.js?v=039');
-const CACHE='dialect-coach-v047', RELEASE=47;
-const FILES=['./','./index.html','./app.js?v=047','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=046','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=044'];
+const CACHE='dialect-coach-v048', RELEASE=48;
+const FILES=['./','./index.html','./app.js?v=048','./audio-manifest.js?v=026','./voice-profile.js?v=026','./search.js','./history.js','./pitch.js?v=036','./acoustic.js?v=046','./references.js','./reference-batch.js','./utterance.js?v=030','./sentences.js','./pronunciation-guide.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./offline-pack.js?v=039','./offline-pack-ui.js?v=044'];
 const scope=new URL(self.registration.scope);
 const entries=OfflinePack.plan(JESSY_AUDIO,scope.href);
 const byURL=new Map(entries.map(e=>[e.url,e]));
@@ -25,7 +25,7 @@ async function migrate(){
  await OfflinePack.run({manifest:{...JESSY_AUDIO,entries:Object.fromEntries(Object.entries(JESSY_AUDIO.entries).slice(0,24))},base:scope.href,cache:target,download:true,concurrency:3}).catch(()=>{});
 }
 self.addEventListener('activate',e=>e.waitUntil(migrate().then(async()=>{await self.clients.claim();for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true}))client.postMessage({type:'dialect-release',version:RELEASE});})));
-self.addEventListener('message',e=>{if(e.data?.type==='dialect-offline-version')e.ports[0]?.postMessage({cache:CACHE});});
+self.addEventListener('message',e=>{if(e.data?.type==='dialect-offline-version')e.ports[0]?.postMessage({cache:CACHE});else if(e.data?.type==='dialect-activate-update')e.waitUntil(self.skipWaiting());});
 self.addEventListener('fetch',e=>{
  const url=new URL(e.request.url);if(e.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  if(url.pathname===new URL('release.json',scope).pathname){e.respondWith(fetch(e.request,{cache:'no-store'}));return;}
