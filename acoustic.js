@@ -36,8 +36,27 @@ function features(input,sr,relaxed=false){
  if(vectors.filter(Boolean).length<(relaxed?6:8))return null;
  return {duration:span.length*HOP/RATE,vectors,envelope};
 }
+// Fail closed on malformed feature objects; null frames represent missing spectral data.
+// This is a structural integrity check, not a calibrated speech-quality classifier.
+function validComparisonFeatures(f){
+ if(!f||!Number.isFinite(f.duration)||f.duration<=0||f.duration>60)return false;
+ const {vectors,envelope}=f;
+ if(!Array.isArray(vectors)||!Array.isArray(envelope)||vectors.length<6||vectors.length>160||envelope.length!==vectors.length)return false;
+ let present=0;
+ for(let i=0;i<vectors.length;i++){
+  const e=envelope[i],v=vectors[i];
+  if(!Number.isFinite(e)||e<0||e>1)return false;
+  if(v===null)continue;
+  if(!Array.isArray(v)||v.length!==BANDS)return false;
+  for(let k=0;k<BANDS;k++)if(!Number.isFinite(v[k]))return false;
+  const norm=Math.hypot(...v);
+  if(Math.abs(norm-1)>1e-6)return false;
+  present++;
+ }
+ return present>=6;
+}
 function compare(a,b){
- if(!a||!b)return null;
+ if(!validComparisonFeatures(a)||!validComparisonFeatures(b))return null;
  // Compare at a common normalized duration, so uniform tempo differences
  // are not also charged by the DTW insertion/deletion penalty.
  const count=Math.max(a.vectors.length,b.vectors.length);
@@ -72,5 +91,6 @@ function practiceScores(pitch,comparison){
 }
 function grade(pitch,comparison){return practiceScores(pitch,comparison)?.total??null;}
 function level(s){return !Number.isFinite(s)||s<0||s>100?null:s>=85?5:s>=80?4:s>=60?3:s>=45?2:1;}
-const api={features,compare,practiceScores,grade,level};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Acoustic=api;
+function reviewedPracticeLevel(s){return !Number.isFinite(s)||s<0||s>100?null:s>=90?5:s>=80?4:s>=70?3:s>=50?2:1;}
+const api={features,compare,practiceScores,grade,level,reviewedPracticeLevel};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Acoustic=api;
 })(globalThis);

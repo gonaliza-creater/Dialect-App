@@ -187,7 +187,7 @@ const targetLength=Array.from(Utterance.normalize?.(rows[idx].text)||'').length,
  const score=Pitch.compare(referencePitch,p);if(score===null){$('result').textContent='5단계 평가 불가';report('평가 가능한 음성 구간이 부족합니다.');return;}
  const comparison=Acoustic.compare(r.analysis.features,userFeatures),assessment=Acoustic.practiceScores(score,comparison);
  if(assessment===null){$('result').textContent='5단계 평가 불가 · 소리 패턴 또는 리듬 분석 부족';report('비교 가능한 음성 특징이 부족해서 점수는 보류합니다.');return;}
-const practice=assessment.total,l=Acoustic.level(practice),labels=['','다시 따라 해 봐요','억양을 교정해 봐요','조금만 더 연습해요','자연스러워요','매우 훌륭해요'];
+const practice=assessment.total,l=Acoustic.reviewedPracticeLevel(practice),labels=['','다시 따라 해 봐요','기준 음성과 차이가 커요','조금만 더 연습해요','기준 음성과 비슷해요','기준 음성과 매우 비슷해요'];
 const summary='음성 유사도 (연습용)\n'+'★'.repeat(l)+'☆'.repeat(5-l)+'  '+l+'/5단계 · '+practice+'점 · '+labels[l]+'\n억양 '+assessment.intonation+'점 · 소리 패턴 '+assessment.sound+'점 · 리듬 '+assessment.rhythm+'점 · 속도 '+assessment.speed+'점';
 $('result').textContent=summary;
 const weakest=[['억양',assessment.intonation,'파란 그래프와 주황 그래프의 올라가고 내려가는 부분을 비교해 보세요.'],['소리 패턴',assessment.sound,'기준 음원을 다시 듣고 각 음절을 또렷하게 따라 말해 보세요.'],['리듬',assessment.rhythm,'끊어 읽는 위치와 강세를 맞춰 보세요.'],['속도',assessment.speed,comparison.userDuration>comparison.referenceDuration?'조금 더 자연스럽게 이어 말해 보세요.':'조금 더 천천히 문장 전체를 말해 보세요.']].sort((a,b)=>a[1]-b[1])[0];
@@ -199,7 +199,7 @@ report(recordEligible?'억양 연습 기록 저장 완료.':'');
 $('ref').onclick=()=>start('ref');$('record').onclick=()=>start('user');$('stop').onclick=()=>requestStop?.();
 async function init(){lock(true);try{metadata=await refStore.metadata();storageReady=true;$('storageNote').textContent='기준 음원은 이 기기에 저장됩니다. 앱 데이터 삭제 시 함께 지워집니다.';}catch(e){$('storageNote').textContent='영구 저장 불가: 현재 세션에만 유지합니다. '+e.message;}finally{lock(false);initializeVoice();}}
 // Update the shell without clearing learning records or WAV storage.
-const APP_RELEASE=45;
+const APP_RELEASE=46;
 let pendingRelease=0,refreshing=false,releaseCheck=null,lastReleaseCheck=0;
 function freshStart(version=APP_RELEASE){if(refreshing)return;refreshing=true;const next=new URL(location.href);next.searchParams.set('v',String(version).padStart(3,'0'));next.searchParams.set('refresh',Date.now().toString());location.replace(next.href);}
 function applyPendingRelease(){
